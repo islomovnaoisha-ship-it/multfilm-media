@@ -34,7 +34,7 @@ let seed=12345;function rnd(){seed=(seed*16807)%2147483647;return(seed-1)/214748
 
 // ---------- GL ----------
 const cv=document.getElementById('c');
-const gl=cv.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
+const gl=cv.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true});
 function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);return s;}
 function prog(vs,fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw gl.getProgramInfoLog(p);return p;}
 
@@ -148,7 +148,7 @@ function upload(m){const vao=gl.createVertexArray();gl.bindVertexArray(vao);
   gl.enableVertexAttribArray(6);gl.vertexAttribPointer(6,4,gl.FLOAT,false,96,64);gl.vertexAttribDivisor(6,1);
   gl.enableVertexAttribArray(7);gl.vertexAttribPointer(7,4,gl.FLOAT,false,96,80);gl.vertexAttribDivisor(7,1);
   gl.bindVertexArray(null);return{vao,inst,count:m.idx.length,list:[]};}
-const MESH={sphere:upload(meshSphere(22,14)),cyl:upload(meshCyl(20)),cone:upload(meshCone(18))};
+const MESH={sphere:upload(meshSphere(10,7)),sphereHi:upload(meshSphere(24,16)),cyl:upload(meshCyl(20)),cone:upload(meshCone(18))};
 
 // ---------- shadow map ----------
 const SH=2048, shTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,shTex);
@@ -162,7 +162,7 @@ const skyVAO=gl.createVertexArray();gl.bindVertexArray(skyVAO);const sb=gl.creat
 // ---------- instance helpers ----------
 // mat: [type, gloss, specAmt, noShadowCast]
 const T_STD=0,T_WOOL=1,T_GOLD=2,T_GLOSS=3,T_UNLIT=4,T_SNOW=5;
-function put(mesh,m,col,mat){MESH[mesh].list.push(m,col,mat||[0,16,0.1,0]);}
+function put(mesh,m,col,mat){if(mesh==='sphere'){const sc=Math.max(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[4],m[5],m[6]),Math.hypot(m[8],m[9],m[10]));if(sc>0.075||(mat&&mat[0]==3))mesh='sphereHi';}MESH[mesh].list.push(m,col,mat||[0,16,0.1,0]);}
 function P_(parent,tx,ty,tz,rx,ry,rz,sx,sy,sz){return M4.mul(parent,M4.trs(tx,ty,tz,rx||0,ry||0,rz||0,sx,sy===undefined?sx:sy,sz===undefined?sx:sz));}
 
 // ---------- palette ----------
@@ -216,8 +216,17 @@ function sheep(root,o,t){
   }
   // nose + smile
   put('sphere',P_(H,0,-0.085,0.285,0,0,0,0.045,0.03,0.025),[...PINK,1],[T_GLOSS,60,0.4,0]);
-  for(let i=0;i<7;i++){const u=(i/6-0.5);put('sphere',P_(H,u*0.1,-0.155+u*u*0.14,0.285-u*u*0.06,0,0,0,0.012),[0.35,0.16,0.12,1],[T_STD,5,0,1]);}
-  if(o.lamb){ // tiara
+  const mo=o.mouth||0;
+  if(mo<0.08){for(let i=0;i<7;i++){const u=(i/6-0.5);put('sphere',P_(H,u*0.1,-0.155+u*u*0.14,0.285-u*u*0.06,0,0,0,0.012),[0.35,0.16,0.12,1],[T_STD,5,0,1]);}}
+  else{put('sphere',P_(H,0,-0.165,0.262,0,0,0,0.06,0.012+0.05*mo,0.03),[0.38,0.08,0.08,1],[T_STD,5,0,1]);
+    put('sphere',P_(H,0,-0.172-0.02*mo,0.268,0,0,0,0.035,0.008+0.022*mo,0.022),[0.95,0.45,0.5,1],[T_STD,5,0,1]);}
+  if(o.lamb&&o.boy){ // doppi
+    put('cyl',P_(H,0,0.36,-0.03,-0.12,0,0,0.22,0.16,0.22),[0.06,0.36,0.2,1],[T_STD,20,0.1,0]);
+    put('cyl',P_(H,0,0.445,-0.04,-0.12,0,0,0.205,0.02,0.205),[0.04,0.25,0.14,1],[T_STD,20,0.1,0]);
+    put('cyl',P_(H,0,0.29,-0.024,-0.12,0,0,0.225,0.03,0.225),[...GOLD,1],[T_GOLD,0,0,0]);
+    for(let i=0;i<8;i++){const a=i/8*6.283;put('sphere',P_(H,Math.sin(a)*0.22,0.37,-0.03+Math.cos(a)*0.22,0,0,0,0.026),[1,1,1,1],[T_STD,30,0.2,0]);}
+  }
+  if(o.lamb&&!o.boy){ // tiara
     for(let i=0;i<7;i++){const a=(i/6-0.5)*1.6;const x=Math.sin(a)*0.2,z=Math.cos(a)*0.2-0.06;const h=i==3?0.1:0.06;
       put('cone',P_(H,x,0.27,z,0,0,0,0.025,h,0.025),[...GOLD,1],[T_GOLD,0,0,0]);
       put('sphere',P_(H,x,0.27+h,z,0,0,0,0.018),i==3?[...GEM,1]:[...GOLD,1],i==3?[T_GLOSS,80,1,0]:[T_GOLD,0,0,0]);}
@@ -230,7 +239,8 @@ function sheep(root,o,t){
       put('sphere',P_(nk,x,dy,z,0,0,0,0.022),[...GOLD,1],[T_GOLD,0,0,0]);
       if(!o.lamb&&i%2==0) put('cyl',P_(nk,x*1.05,dy-0.07,z*1.05,Math.PI/2-0.2,a,0,0.055,0.012,0.055),[...GOLD,1],[T_GOLD,0,0,0]);}}
   const pend=o.lamb?P_(nk,0,-0.08,0.27,0,0,0,1):P_(nk,0,-0.24,0.33,0,0,0,1);
-  if(o.lamb){put('sphere',P_(pend,-0.03,0.02,0,0,0,0,0.04),[...GOLD,1],[T_GOLD,0,0,0]);put('sphere',P_(pend,0.03,0.02,0,0,0,0,0.04),[...GOLD,1],[T_GOLD,0,0,0]);
+  if(o.lamb&&o.boy){put('cyl',P_(pend,0,0,0,Math.PI/2-0.25,0,0,0.06,0.015,0.06),[...GOLD,1],[T_GOLD,0,0,0]);}
+  else if(o.lamb){put('sphere',P_(pend,-0.03,0.02,0,0,0,0,0.04),[...GOLD,1],[T_GOLD,0,0,0]);put('sphere',P_(pend,0.03,0.02,0,0,0,0,0.04),[...GOLD,1],[T_GOLD,0,0,0]);
     put('cone',P_(pend,0,0.02,0,Math.PI,0,0,0.065,0.08,0.035),[...GOLD,1],[T_GOLD,0,0,0]);}
   else put('cyl',P_(pend,0,0,0,Math.PI/2-0.25,0,0,0.085,0.018,0.085),[...GOLD,1],[T_GOLD,0,0,0]);
   // tail
@@ -264,22 +274,22 @@ function world(t){
 function smooth(a,b,x){const t=Math.min(Math.max((x-a)/(b-a),0),1);return t*t*(3-2*t);}
 function hopAt(t,c){const d=(t-c)/0.28;return Math.abs(d)<1?(1-d*d)*0.22:0;}
 
-window.renderAt=function(t){
+window.renderAt=function(t,mM,mL){ const C=window.CFG||{boy:false,talk:[]}; const talkM=C.talk.filter(s=>s[2]=='M').some(s=>t>=s[0]&&t<=s[1]), talkL=C.talk.filter(s=>s[2]=='L').some(s=>t>=s[0]&&t<=s[1]);
   for(const k in MESH)MESH[k].list=[];
   world(t);
   const MAIN=10;
   // mother
   const mz=-1.9+Math.min(t,MAIN)*0.14;
   const walkM=t<8.2?1:Math.max(0,1-(t-8.2)/0.6);
-  sheep(M4.trs(-0.35,0,mz,0,0.12,0,1,1,1),{lamb:false,phase:0,walk:walkM,hop:0,blinks:[1.6,4.9,8.6],headTilt:0,look:Math.sin(t*0.5)*0.08 - smooth(6,7,t)*smooth(9,8,t)*0.25},t);
+  sheep(M4.trs(-0.35,0,mz,0,0.12,0,1,1,1),{lamb:false,phase:0,walk:walkM,hop:0,blinks:[1.6,4.9,8.6,12.3,15.8,19.4],headTilt:0,mouth:mM||0,look:Math.sin(t*0.5)*0.06+(talkL?0.32:0)},t);
   // lamb
   const lz=-1.2+Math.min(t,MAIN)*0.14;
   const walkL=t<8.4?1:Math.max(0,1-(t-8.4)/0.5);
-  const hop=hopAt(t,5.0)+hopAt(t,5.65)+hopAt(t,8.9);
-  sheep(M4.trs(0.62,0,lz,0,-0.18,0,0.62,0.62,0.62),{lamb:true,phase:1.7,walk:walkL,hop:hop/0.62,blinks:[2.3,6.1,9.3],headTilt:-smooth(6,6.6,t)*smooth(7.8,7.2,t)*0.15,look:smooth(6,6.8,t)*smooth(8.2,7.4,t)*-0.45},t);
+  const lStart=(C.talk.find(s=>s[2]=='L')||[99])[0]; const hop=hopAt(t,5.0)+hopAt(t,5.65)+hopAt(t,lStart+0.2)+hopAt(t,lStart+0.85);
+  sheep(M4.trs(0.62,0,lz,0,-0.18,0,0.62,0.62,0.62),{lamb:true,boy:C.boy,phase:1.7,walk:walkL,hop:hop/0.62,blinks:[2.3,6.1,9.3,13.6,17.2,20.5],headTilt:talkL?Math.sin(t*3)*0.06:0,mouth:mL||0,look:(talkM?-0.3:0)},t);
 
   // camera
-  const camZ=5.3-smooth(0,10,t)*0.6, camY=1.28;
+  const camZ=5.3-smooth(0,10,t)*0.6-smooth(10,22,t)*0.3, camY=1.28;
   const eye=[0.12,camY,camZ], tgt=[0.12,1.38,-0.3];
   const asp=cv.width/cv.height;
   const V=M4.look(eye,tgt,[0,1,0]), Pm=M4.persp(42*Math.PI/180,asp,0.1,80);
@@ -316,7 +326,7 @@ window.renderAt=function(t){
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shTex);gl.uniform1i(gl.getUniformLocation(P,'uShadow'),0);
   for(const k in MESH){const m=MESH[k];if(!m.n)continue;gl.bindVertexArray(m.vao);gl.drawElementsInstanced(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0,m.n);}
   gl.finish();
-  return MESH.sphere.n+MESH.cyl.n+MESH.cone.n;
+  return MESH.sphere.n+MESH.sphereHi.n+MESH.cyl.n+MESH.cone.n;
 };
 function invert(m){const inv=new Float32Array(16);
   inv[0]=m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
